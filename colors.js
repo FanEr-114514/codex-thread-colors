@@ -40,18 +40,16 @@
     } else reset.remove();
   }
   function close(){menu?.remove(); menu=null}
-  function open(e){
-    const el=e.target.closest(row);
-    if(!el || e.shiftKey || !el.getAttribute(attr)) return;
-    e.preventDefault(); e.stopImmediatePropagation(); close();
-    const k=id(el);
+  function saveColor(k,c){
+    const next=read();
+    if(c) next.set(k,c); else next.delete(k);
+    localStorage.setItem(key,JSON.stringify([...next]));
+    colors=next; close(); paint();
+  }
+  function panel(k,x,y,parent){
+    close();
     menu=document.createElement('div'); menu.id='tc-menu';
-    const save=c=>{
-      const next=read();
-      if(c) next.set(k,c); else next.delete(k);
-      localStorage.setItem(key,JSON.stringify([...next]));
-      colors=next; close(); paint();
-    };
+    const save=c=>saveColor(k,c);
     function button(label,fn,c){
       const b=document.createElement('button');
       b.textContent=label; b.onclick=fn;
@@ -71,12 +69,73 @@
     if(!used.size) menu.append('暂无标色');
     used.forEach(c=>button('●',()=>{filter=c;close();paint()},c));
     Object.assign(menu.style,{maxWidth:'260px',maxHeight:'80vh',overflow:'auto'});
+    if(parent){
+      Object.assign(menu.style,{position:'static',background:'transparent',color:'inherit',
+        border:'none',borderTop:'1px solid #8886',borderRadius:'0',boxShadow:'none',maxHeight:'40vh'});
+      parent.append(menu);
+      return;
+    }
     document.body.append(menu);
-    menu.style.left=Math.max(0,Math.min(e.clientX,innerWidth-menu.offsetWidth))+'px';
-    menu.style.top=Math.max(0,Math.min(e.clientY,innerHeight-menu.offsetHeight))+'px';
+    menu.style.left=Math.max(0,Math.min(x,innerWidth-menu.offsetWidth))+'px';
+    menu.style.top=Math.max(0,Math.min(y,innerHeight-menu.offsetHeight))+'px';
   }
-  window.addEventListener('contextmenu',open,true);
-  window.addEventListener('pointerdown',e=>{if(!menu?.contains(e.target)) close()},true);
+  let pending;
+  function hook(){
+    const original=window.showNativeContextMenu;
+    if(typeof original!=='function'||original.tcHook) return;
+    async function enhanced(items,...args){
+      const p=pending;
+      if(!p || !Array.isArray(items)) return original.call(this,items,...args);
+      pending=null;
+      const actions=new Map();
+      function item(label,fn){
+        const id='tc-color-'+actions.size;
+        actions.set(id,fn);
+        return {id,label,enabled:true};
+      }
+      const names=['🔴 红色','🟠 橙色','🟡 黄色','🟢 绿色','🔵 蓝色','🟣 紫色'];
+      const submenu=palette.map((c,i)=>item((colors.get(p.k)===c?'✓ ':'')+names[i],()=>saveColor(p.k,c)));
+      submenu.push(item('自定义颜色…',()=>panel(p.k,p.x,p.y)),
+        item('清除标色',()=>saveColor(p.k,null)));
+      const used=[...new Set(colors.values())];
+      if(used.length) submenu.push({id:'tc-filter',label:'按颜色筛选',enabled:true,
+        submenu:used.map(c=>item(names[palette.indexOf(c)]||c,()=>{filter=c;paint()}))});
+      submenu.push(item('显示全部会话',()=>reset.onclick()));
+      const result=await original.call(this,[...items,{type:'separator',id:'tc-sep',label:''},
+        {id:'tc-colors',label:'🎨 会话标色',enabled:true,submenu}],...args);
+      const action=actions.get(result?.id);
+      if(!action) return result;
+      setTimeout(action,0);
+      return {id:null};
+    }
+    enhanced.tcHook=true;
+    window.showNativeContextMenu=enhanced;
+  }
+  const menus='[role="menu"],[data-radix-menu-content]';
+  window.addEventListener('contextmenu',e=>{
+    pending=null;
+    close();
+    const el=e.target.closest(row);
+    if(!el || e.shiftKey || !el.getAttribute(attr)) return;
+    const p={k:id(el),x:e.clientX,y:e.clientY};
+    if(e.altKey){
+      e.preventDefault(); e.stopImmediatePropagation();
+      panel(p.k,p.x,p.y); return;
+    }
+    hook();
+    pending=p;
+    const old=new Set(document.querySelectorAll(menus));
+    const until=performance.now()+1500;
+    function check(){
+      if(pending!==p) return;
+      const parent=[...document.querySelectorAll(menus)].find(m=>!old.has(m)&&m.getClientRects().length);
+      if(parent){pending=null;panel(p.k,p.x,p.y,parent)}
+      else if(performance.now()<until) requestAnimationFrame(check);
+      else pending=null;
+    }
+    requestAnimationFrame(check);
+  },true);
+  window.addEventListener('pointerdown',e=>{pending=null;if(!menu?.contains(e.target)) close()},true);
   window.addEventListener('keydown',e=>{if(e.key==='Escape') close()},true);
   window.addEventListener('storage',e=>{if(e.key===key){colors=read();paint()}});
   new MutationObserver(()=>{if(!frame) frame=requestAnimationFrame(paint)})

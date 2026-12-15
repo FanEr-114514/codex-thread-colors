@@ -9,7 +9,35 @@ const assert=require('node:assert/strict');
     const load=()=>p.addScriptTag({path:'colors.js'});
     await p.goto('https://fixture.test/'); await load();
     const a=p.getByText('A',{exact:true}), b=p.getByText('B',{exact:true});
-    const menu=()=>a.click({button:'right'});
+    const right=()=>a.click({button:'right'});
+    await p.evaluate(()=>{
+      window.showNativeContextMenu=async items=>{
+        window.items=items;
+        return {id:window.pick ? items.at(-1).submenu[1].id:'rename'};
+      };
+      document.oncontextmenu=async e=>{
+        e.preventDefault();
+        window.answer=await window.showNativeContextMenu([{id:'rename',label:'重命名'}]);
+      };
+    });
+    await right();
+    assert.deepEqual(await p.evaluate(()=>[items[0].label,items.at(-1).label,answer.id]),['重命名','🎨 会话标色','rename']);
+    await p.evaluate(()=>window.pick=true);
+    await right();
+    await p.waitForSelector('[data-tc-color]',{timeout:2000});
+    assert.equal(await a.evaluate(e=>e.style.getPropertyValue('--tc')),'#ffa453');
+    const menu=async()=>{
+      await p.evaluate(()=>{
+        document.oncontextmenu=e=>{
+          e.preventDefault();
+          document.querySelector('[role=menu]')?.remove();
+          const m=document.createElement('div');
+          m.role='menu'; m.textContent='重命名'; document.body.append(m);
+        };
+      });
+      await right();
+      await p.waitForSelector('[role=menu] #tc-menu',{timeout:2000});
+    };
     await menu(); await p.locator('#tc-menu button').first().click();
     await p.reload(); await load();
     assert.equal(await a.getAttribute('data-tc-color'),'');
