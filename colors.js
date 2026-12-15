@@ -3,42 +3,55 @@
   const base = 'data-app-action-sidebar-thread-', attr = base+'id';
   const row = '['+attr+']', key = 'thread-colors.v1';
   const palette = ['#ff747e','#ffa453','#f6cf56','#50d6a3','#69adff','#bc94ff'];
+  const names=['🔴 红色','🟠 橙色','🟡 黄色','🟢 绿色','🔵 蓝色','🟣 紫色'];
+  const label=c=>names[palette.indexOf(c)]||c;
   const valid = c => /^#[a-f0-9]{6}$/i.test(c);
   const id = el => JSON.stringify([el.getAttribute(base+'host-id'),el.getAttribute(attr)]);
   const read = () => new Map(JSON.parse(localStorage.getItem(key)||'[]').filter(([,c])=>valid(c)));
-  let colors = read(), filter = '', menu, frame;
+  let colors = read(), filter = '', menu;
   const css = document.createElement('style');
   css.textContent = `
-    [data-tc-color] {box-shadow:inset 3px 0 var(--tc)!important;background-color:color-mix(in srgb,var(--tc) 13%,transparent)!important}
-    [data-tc-color], [data-tc-color] :is(span,.truncate,[class*="text-token"]) {color:var(--tc)!important}
+    [data-tc-color] {box-shadow:inset 2px 0 var(--tc)!important;background-color:color-mix(in srgb,var(--tc) 9%,transparent)!important}
+    [data-tc-color]:hover,[data-tc-color][data-app-action-sidebar-thread-active=true]{background-color:color-mix(in srgb,var(--tc) 18%,transparent)!important}
+    [data-tc-color], [data-tc-color] .truncate {color:color-mix(in srgb,var(--tc) 65%,CanvasText)!important}
     [data-tc-hide] {display:none!important}
-    body:has(#tc-reset) [data-sidebar-archive-list] [data-sidebar-archive-list] > [role="listitem"]:not(:has([data-tc-color]:not([data-tc-hide]),[data-app-action-sidebar-project-row],[data-app-action-sidebar-project-show-all],[data-sidebar-archive-list])),
-    body:has(#tc-reset) [data-sidebar-archive-list] > [role="listitem"]:has([data-tc-hide]):not(:has([data-tc-color]:not([data-tc-hide]),[data-app-action-sidebar-project-row],[data-sidebar-archive-list])) {display:none!important}
-    #tc-menu,#tc-reset{position:fixed;z-index:2147483647;background:#24272e;color:#fafafa;border:1px solid #52555b;border-radius:12px;padding:10px;font:14px system-ui;box-shadow:0 6px 24px #0005;-webkit-app-region:no-drag}
+    html[data-tc-filter] [data-sidebar-archive-list] [data-sidebar-archive-list] > [role="listitem"]:not(:has([data-tc-color]:not([data-tc-hide]),[data-app-action-sidebar-project-row],[data-app-action-sidebar-project-show-all],[data-sidebar-archive-list])),
+    html[data-tc-filter] [data-sidebar-archive-list] > [role="listitem"]:has([data-tc-hide]):not(:has([data-tc-color]:not([data-tc-hide]),[data-app-action-sidebar-project-row],[data-sidebar-archive-list])) {display:none!important}
+    #tc-menu,#tc-reset{position:fixed;z-index:2147483647;background:light-dark(#fff,#25252b);color:light-dark(#292932,#ededf2);border:1px solid #8884;border-radius:12px;padding:10px;font:13px/1.5 system-ui;box-shadow:0 5px 20px #0002;-webkit-app-region:no-drag;box-sizing:border-box}
+    #tc-menu{width:216px;max-width:100%;max-height:75vh;overflow:auto}
+    #tc-menu section{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+    #tc-menu section+section{margin-top:7px;padding-top:7px;border-top:1px solid #8883}
+    #tc-menu strong{font-weight:500;flex:1}
     #tc-menu button,#tc-reset{cursor:pointer}
-    #tc-menu button{color:inherit;background:none;border:none;padding:6px;border-radius:6px}
-    #tc-menu button:hover{background:#ffffff20}
-    #tc-menu input{width:32px;vertical-align:middle}
-    #tc-reset{bottom:14px;left:12px}
+    #tc-menu button{font:inherit;color:inherit;background:none;border:none;padding:3px 5px;border-radius:6px}
+    #tc-menu button:hover{background:#8883}
+    #tc-menu button[data-dot]{width:28px;height:28px;display:grid;place-items:center;padding:0}
+    #tc-menu button[data-dot]::before{content:"";width:18px;height:18px;border-radius:50%;background:var(--dot);box-shadow:inset 0 0 0 1px #0001}
+    #tc-menu button[aria-pressed=true]::before{content:"✓";font:bold 13px/18px system-ui;color:#19191f}
+    #tc-reset{bottom:12px;left:12px;display:flex;gap:7px;align-items:center;border-radius:18px;padding:5px 11px;font-size:12px}
+    #tc-reset::before{content:"";background:var(--filter);width:9px;height:9px;border-radius:50%}
   `;
   document.head.append(css);
   const reset = document.createElement('button');
   reset.id='tc-reset';
   reset.onclick=()=>{filter=''; paint()};
+  reset.title='清除筛选，显示全部会话';
+  function update(el){
+    const isRow=el.hasAttribute(attr);
+    const c=isRow && colors.get(id(el));
+    el.toggleAttribute('data-tc-hide',!!filter && isRow && c!==filter);
+    el.toggleAttribute('data-tc-color',!!c);
+    if(c && el.style.getPropertyValue('--tc')!==c) el.style.setProperty('--tc',c);
+    else if(!c && el.style.getPropertyValue('--tc')) el.style.removeProperty('--tc');
+  }
   function paint(){
-    frame=0;
     if(filter && !Array.from(colors.values()).includes(filter)) filter='';
-    document.querySelectorAll(row+',[data-tc-color],[data-tc-hide]').forEach(el=>{
-      const c=el.matches(row) && colors.get(id(el));
-      el.toggleAttribute('data-tc-hide',!!filter && el.matches(row) && c!==filter);
-      el.toggleAttribute('data-tc-color',!!c);
-      if(c) el.style.setProperty('--tc',c);
-      else el.style.removeProperty('--tc');
-    });
+    document.documentElement.toggleAttribute('data-tc-filter',!!filter);
+    document.querySelectorAll(row+',[data-tc-color],[data-tc-hide]').forEach(update);
     if(filter){
       if(!reset.isConnected) document.body.append(reset);
-      reset.style.borderColor=filter;
-      if(reset.textContent!=='显示全部会话 ×') reset.textContent='显示全部会话 ×';
+      reset.style.setProperty('--filter',filter);
+      reset.textContent=label(filter).replace(/^.*? /,'')+'筛选  ×';
     } else reset.remove();
   }
   function close(){menu?.remove(); menu=null}
@@ -52,25 +65,34 @@
     close();
     menu=document.createElement('div'); menu.id='tc-menu';
     const save=c=>saveColor(k,c);
-    function button(label,fn,c){
-      const b=document.createElement('button');
-      b.textContent=label; b.onclick=fn;
-      if(c){b.style.color=c;b.style.fontSize='21px';b.title=c}
-      menu.append(b);
+    let group;
+    function section(title){
+      group=document.createElement('section');
+      const heading=document.createElement('strong');
+      heading.textContent=title;
+      group.append(heading);menu.append(group);
     }
-    menu.append('会话标色',document.createElement('br'));
-    palette.forEach(c=>button('●',()=>save(c),c));
-    const custom=document.createElement('input');
-    custom.type='color'; custom.value=colors.get(k)||palette[5]; custom.title='自定义颜色';
-    custom.onchange=()=>save(custom.value);
-    menu.append(custom,document.createElement('br'));
-    button('清除标色',()=>save(null));
-    button('显示全部',()=>{reset.onclick();close()});
-    menu.append(document.createElement('br'),'按颜色筛选',document.createElement('br'));
+    function button(text,fn,c,selected){
+      const b=document.createElement('button');
+      b.type='button'; b.onclick=fn;
+      if(c){
+        b.dataset.dot='';b.style.setProperty('--dot',c);
+        b.title=text;b.setAttribute('aria-label',text);
+        b.setAttribute('aria-pressed',String(selected));
+      }else b.textContent=text;
+      group.append(b);
+    }
+    section('会话标色');
+    if(colors.has(k)) button('清除',()=>save(null));
+    group.append(document.createElement('div'));
+    group.lastChild.style.cssText='flex-basis:100%;height:0';
+    palette.forEach(c=>button(label(c),()=>save(c),c,colors.get(k)===c));
     const used=new Set(colors.values());
-    if(!used.size) menu.append('暂无标色');
-    used.forEach(c=>button('●',()=>{filter=c;close();paint()},c));
-    Object.assign(menu.style,{maxWidth:'260px',maxHeight:'80vh',overflow:'auto'});
+    if(used.size){
+      section('筛选');
+      if(filter) button('全部',()=>{reset.onclick();close()});
+      used.forEach(c=>button('筛选 '+label(c),()=>{filter=c===filter?'':c;close();paint()},c,c===filter));
+    }
     if(parent){
       Object.assign(menu.style,{position:'static',background:'transparent',color:'inherit',
         border:'none',borderTop:'1px solid #8886',borderRadius:'0',boxShadow:'none',maxHeight:'40vh'});
@@ -95,14 +117,12 @@
         actions.set(id,fn);
         return {id,label,enabled:true};
       }
-      const names=['🔴 红色','🟠 橙色','🟡 黄色','🟢 绿色','🔵 蓝色','🟣 紫色'];
       const submenu=palette.map((c,i)=>item((colors.get(p.k)===c?'✓ ':'')+names[i],()=>saveColor(p.k,c)));
-      submenu.push(item('自定义颜色…',()=>panel(p.k,p.x,p.y)),
-        item('清除标色',()=>saveColor(p.k,null)));
+      if(colors.has(p.k)) submenu.push(item('清除标色',()=>saveColor(p.k,null)));
       const used=[...new Set(colors.values())];
       if(used.length) submenu.push({id:'tc-filter',label:'按颜色筛选',enabled:true,
-        submenu:used.map(c=>item(names[palette.indexOf(c)]||c,()=>{filter=c;paint()}))});
-      submenu.push(item('显示全部会话',()=>reset.onclick()));
+        submenu:used.map(c=>item((filter===c?'✓ ':'')+label(c),()=>{filter=c===filter?'':c;paint()}))});
+      if(filter) submenu.push(item('显示全部会话',()=>reset.onclick()));
       const result=await original.call(this,[...items,{type:'separator',id:'tc-sep',label:''},
         {id:'tc-colors',label:'🎨 会话标色',enabled:true,submenu}],...args);
       const action=actions.get(result?.id);
@@ -140,8 +160,25 @@
   window.addEventListener('pointerdown',e=>{pending=null;if(!menu?.contains(e.target)) close()},true);
   window.addEventListener('keydown',e=>{if(e.key==='Escape') close()},true);
   window.addEventListener('storage',e=>{if(e.key===key){colors=read();paint()}});
-  new MutationObserver(()=>{if(!frame) frame=requestAnimationFrame(paint)})
-    .observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:[attr,base+'host-id']});
+  // Ignore streamed text and update only added or recycled sidebar rows.
+  const changed=new Set();
+  let frame=0;
+  function flush(){
+    frame=0;
+    for(const el of changed) if(el.isConnected) update(el);
+    changed.clear();
+  }
+  new MutationObserver(records=>{
+    for(const record of records){
+      if(record.type==='attributes'){changed.add(record.target);continue}
+      for(const node of record.addedNodes){
+        if(node.nodeType!==1) continue;
+        if(node.hasAttribute(attr)) changed.add(node);
+        if(node.childElementCount) node.querySelectorAll(row).forEach(el=>changed.add(el));
+      }
+    }
+    if(changed.size && !frame) frame=requestAnimationFrame(flush);
+  }).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:[attr,base+'host-id']});
   window.__threadColors=true;
   paint();
 })();

@@ -38,7 +38,7 @@ const assert=require('node:assert/strict');
       await right();
       await p.waitForSelector('[role=menu] #tc-menu',{timeout:2000});
     };
-    await menu(); await p.locator('#tc-menu button').first().click();
+    await menu(); await p.locator('#tc-menu [data-dot]').first().click();
     await p.reload(); await load();
     assert.equal(await a.getAttribute('data-tc-color'),'');
     await menu(); await p.locator('#tc-menu button').last().click();
@@ -57,10 +57,34 @@ const assert=require('node:assert/strict');
     assert(await p.locator('#late').isHidden());
     await p.click('#tc-reset'); assert(await b.isVisible());
     assert(await p.locator('#late').isVisible());
-    await menu(); await p.locator('#tc-menu input').evaluate(i=>{i.value='#123abc';i.dispatchEvent(new Event('change'))});
-    assert.equal(await a.evaluate(e=>e.style.getPropertyValue('--tc')),'#123abc');
+    await menu();
+    assert.equal(await p.locator('#tc-menu input').count(),0);
+    assert.equal(await p.locator('#tc-menu section:first-child [data-dot]').count(),6);
+    if(process.env.TC_PREVIEW) await p.locator('#tc-menu').screenshot({path:process.env.TC_PREVIEW});
+    await p.locator('#tc-menu [data-dot]').nth(5).click();
+    assert.equal(await a.evaluate(e=>e.style.getPropertyValue('--tc')),'#bc94ff');
+    const scans=await p.evaluate(async()=>{
+      const query=document.querySelectorAll.bind(document);
+      let count=0;
+      document.querySelectorAll=sel=>{if(sel.includes('sidebar-thread-id')) count++;return query(sel)};
+      const stream=document.createElement('article');
+      document.body.append(stream);
+      for(let i=0;i<30;i++){
+        stream.append(document.createElement('span'));
+        await new Promise(requestAnimationFrame);
+      }
+      document.querySelectorAll=query;
+      return count;
+    });
+    console.log('30 chat updates, full sidebar queries:',scans);
+    assert.equal(scans,0);
     await a.evaluate(e=>e.setAttribute('data-app-action-sidebar-thread-id','c'));
     await p.waitForSelector('[data-tc-color]',{state:'detached',timeout:2000});
+    if(process.env.TC_PREVIEW){
+      await p.evaluate(()=>{document.documentElement.style.colorScheme='dark';document.body.style.background='#1c1b23'});
+      await b.click({button:'right',modifiers:['Alt']});
+      await p.locator('#tc-menu').screenshot({path:process.env.TC_PREVIEW});
+    }
     console.log('PASS');
   }finally{await browser.close()}
 })();
