@@ -1,0 +1,4 @@
+@echo off
+cd /d "%~dp0"
+powershell.exe -NoProfile -Command "& { $ErrorActionPreference='Stop'; $pkg=Get-AppxPackage OpenAI.Codex | Select-Object -First 1; if(!$pkg){throw 'OpenAI.Codex not installed'}; $exe=Join-Path $pkg.InstallLocation 'app\ChatGPT.exe'; if(Get-Process ChatGPT -ErrorAction SilentlyContinue){throw 'Quit ChatGPT completely (including tray), then retry.'}; $port=Get-Random -Minimum 49152 -Maximum 65535; $app=Start-Process -FilePath $exe -ArgumentList ('--remote-debugging-port='+$port),'--remote-debugging-address=127.0.0.1' -PassThru; for($i=0;$i -lt 30;$i++){Start-Sleep -Milliseconds 500; $listener=Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue; if($listener){break}}; if(!$listener -or $listener.OwningProcess -ne $app.Id -or $listener.LocalAddress -ne '127.0.0.1'){throw 'Cannot verify local debugging listener. Quit ChatGPT.'}; node watch.cjs $port }"
+if errorlevel 1 pause
