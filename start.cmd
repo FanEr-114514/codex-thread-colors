@@ -1,5 +1,4 @@
 @echo off
-chcp 65001 >nul
 cd /d "%~dp0"
-powershell.exe -NoProfile -Command "& { $ErrorActionPreference='Stop'; $pkg=Get-AppxPackage OpenAI.Codex | Select-Object -First 1; if(!$pkg){throw 'OpenAI.Codex not installed'}; $exe=Join-Path $pkg.InstallLocation 'app\ChatGPT.exe'; function Test-ClientRunning { Get-Process -Name ChatGPT -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } }; if(Test-ClientRunning){ Write-Host '正在等待 ChatGPT 退出。请从系统托盘右键退出 ChatGPT，随后会自动重新启动并加载标色。关闭本窗口可取消等待。' -ForegroundColor Cyan; while(Test-ClientRunning){Start-Sleep -Milliseconds 750} }; Write-Host '正在启动 ChatGPT 并加载标色...'; $port=Get-Random -Minimum 49152 -Maximum 65535; $app=Start-Process -FilePath $exe -ArgumentList ('--remote-debugging-port='+$port),'--remote-debugging-address=127.0.0.1' -PassThru; for($i=0;$i -lt 30;$i++){Start-Sleep -Milliseconds 500; $listener=Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue; if($listener){break}}; if(!$listener -or $listener.OwningProcess -ne $app.Id -or $listener.LocalAddress -ne '127.0.0.1'){throw 'Cannot verify local debugging listener. Quit ChatGPT.'}; node watch.cjs $port }"
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0launcher.ps1"
 if errorlevel 1 pause

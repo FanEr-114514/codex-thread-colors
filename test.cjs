@@ -43,6 +43,10 @@ const assert=require('node:assert/strict');
     assert.equal(await a.getAttribute('data-tc-color'),'');
     await menu(); await p.locator('#tc-menu button').last().click();
     assert(await b.isHidden());
+    await load(); await load();
+    assert(await b.isHidden());
+    assert.equal(await p.locator('#tc-reset').count(),1);
+    assert.equal(await p.locator('style').count(),1);
     await p.evaluate(()=>{
       const outer=document.createElement('section');
       outer.innerHTML='<div data-sidebar-archive-list><div role="listitem" id="project"><div data-app-action-sidebar-project-row>Project</div><div data-sidebar-archive-list><div role="listitem" id="match"></div><div role="listitem" id="miss">Other</div><div role="listitem" id="late">Loading</div></div></div></div>';

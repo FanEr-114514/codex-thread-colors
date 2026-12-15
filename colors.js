@@ -1,5 +1,9 @@
 (() => {
-  if (window.__threadColors) return;
+  if (window.__threadColors===true) return;
+  const previous=window.__threadColors?.dispose?.() || '';
+  const controller=new AbortController();
+  const listen=(name,fn,capture=false)=>window.addEventListener(name,fn,{capture,signal:controller.signal});
+  let unhook;
   const base = 'data-app-action-sidebar-thread-', attr = base+'id';
   const row = '['+attr+']', key = 'thread-colors.v1';
   const palette = ['#ff747e','#ffa453','#f6cf56','#50d6a3','#69adff','#bc94ff'];
@@ -8,7 +12,7 @@
   const valid = c => /^#[a-f0-9]{6}$/i.test(c);
   const id = el => JSON.stringify([el.getAttribute(base+'host-id'),el.getAttribute(attr)]);
   const read = () => new Map(JSON.parse(localStorage.getItem(key)||'[]').filter(([,c])=>valid(c)));
-  let colors = read(), filter = '', menu;
+  let colors = read(), filter = previous, menu;
   const css = document.createElement('style');
   css.textContent = `
     [data-tc-color] {box-shadow:inset 2px 0 var(--tc)!important;background-color:color-mix(in srgb,var(--tc) 9%,transparent)!important}
@@ -127,14 +131,15 @@
         {id:'tc-colors',label:'🎨 会话标色',enabled:true,submenu}],...args);
       const action=actions.get(result?.id);
       if(!action) return result;
-      setTimeout(action,0);
+      setTimeout(()=>{if(!controller.signal.aborted) action()},0);
       return {id:null};
     }
     enhanced.tcHook=true;
     window.showNativeContextMenu=enhanced;
+    unhook=()=>{if(window.showNativeContextMenu===enhanced) window.showNativeContextMenu=original};
   }
   const menus='[role="menu"],[data-radix-menu-content]';
-  window.addEventListener('contextmenu',e=>{
+  listen('contextmenu',e=>{
     pending=null;
     close();
     const el=e.target.closest(row);
@@ -157,9 +162,9 @@
     }
     requestAnimationFrame(check);
   },true);
-  window.addEventListener('pointerdown',e=>{pending=null;if(!menu?.contains(e.target)) close()},true);
-  window.addEventListener('keydown',e=>{if(e.key==='Escape') close()},true);
-  window.addEventListener('storage',e=>{if(e.key===key){colors=read();paint()}});
+  listen('pointerdown',e=>{pending=null;if(!menu?.contains(e.target)) close()},true);
+  listen('keydown',e=>{if(e.key==='Escape') close()},true);
+  listen('storage',e=>{if(e.key===key){colors=read();paint()}});
   // Ignore streamed text and update only added or recycled sidebar rows.
   const changed=new Set();
   let frame=0;
@@ -168,7 +173,7 @@
     for(const el of changed) if(el.isConnected) update(el);
     changed.clear();
   }
-  new MutationObserver(records=>{
+  const observer=new MutationObserver(records=>{
     for(const record of records){
       if(record.type==='attributes'){changed.add(record.target);continue}
       for(const node of record.addedNodes){
@@ -178,7 +183,12 @@
       }
     }
     if(changed.size && !frame) frame=requestAnimationFrame(flush);
-  }).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:[attr,base+'host-id']});
-  window.__threadColors=true;
+  });
+  observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:[attr,base+'host-id']});
+  window.__threadColors={dispose(){
+    controller.abort(); observer.disconnect(); cancelAnimationFrame(frame);
+    pending=null; unhook?.(); close(); reset.remove(); css.remove();
+    return filter;
+  }};
   paint();
 })();
