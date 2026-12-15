@@ -43,7 +43,20 @@ const assert=require('node:assert/strict');
     assert.equal(await a.getAttribute('data-tc-color'),'');
     await menu(); await p.locator('#tc-menu button').last().click();
     assert(await b.isHidden());
+    await p.evaluate(()=>{
+      const outer=document.createElement('section');
+      outer.innerHTML='<div data-sidebar-archive-list><div role="listitem" id="project"><div data-app-action-sidebar-project-row>Project</div><div data-sidebar-archive-list><div role="listitem" id="match"></div><div role="listitem" id="miss">Other</div><div role="listitem" id="late">Loading</div></div></div></div>';
+      document.body.append(outer);
+      for(const [key,target] of [['a','match'],['b','miss']]){
+        document.getElementById(target).append(document.querySelector('[data-app-action-sidebar-thread-id="'+key+'"]'));
+      }
+    });
+    assert(await p.locator('#project').isVisible());
+    assert(await p.locator('#match').isVisible());
+    assert(await p.locator('#miss').isHidden());
+    assert(await p.locator('#late').isHidden());
     await p.click('#tc-reset'); assert(await b.isVisible());
+    assert(await p.locator('#late').isVisible());
     await menu(); await p.locator('#tc-menu input').evaluate(i=>{i.value='#123abc';i.dispatchEvent(new Event('change'))});
     assert.equal(await a.evaluate(e=>e.style.getPropertyValue('--tc')),'#123abc');
     await a.evaluate(e=>e.setAttribute('data-app-action-sidebar-thread-id','c'));
